@@ -18,7 +18,7 @@ echo ""
 
 # 1. 停止并清理旧容器
 echo -e "${YELLOW}步骤 1/6: 清理旧容器...${NC}"
-docker-compose down -v 2>/dev/null || true
+docker compose down -v 2>/dev/null || true
 echo -e "${GREEN}✅ 清理完成${NC}"
 echo ""
 
@@ -30,7 +30,7 @@ max_retries=3
 retry_count=0
 
 while [ $retry_count -lt $max_retries ]; do
-    if docker-compose build backend; then
+    if docker compose build backend; then
         echo -e "${GREEN}✅ 后端镜像构建成功${NC}"
         break
     else
@@ -39,7 +39,7 @@ while [ $retry_count -lt $max_retries ]; do
             echo -e "${YELLOW}⚠️  构建失败，等待10秒后重试 ($retry_count/$max_retries)...${NC}"
             sleep 10
         else
-            echo -e "${RED}❌ 构建失败，请检查网络连接或手动运行: docker-compose build backend${NC}"
+            echo -e "${RED}❌ 构建失败，请检查网络连接或手动运行: docker compose build backend${NC}"
             exit 1
         fi
     fi
@@ -48,14 +48,14 @@ echo ""
 
 # 3. 启动数据库
 echo -e "${YELLOW}步骤 3/6: 启动数据库...${NC}"
-docker-compose up -d postgres
+docker compose up -d postgres
 echo -e "${BLUE}等待数据库启动...${NC}"
 sleep 15
 
 # 检查数据库健康状态
 counter=0
 while [ $counter -lt 30 ]; do
-    if docker-compose ps postgres | grep -q "healthy"; then
+    if docker compose ps postgres | grep -q "healthy"; then
         echo -e "${GREEN}✅ 数据库已就绪${NC}"
         break
     fi
@@ -67,14 +67,14 @@ echo ""
 
 if [ $counter -ge 30 ]; then
     echo -e "${RED}❌ 数据库启动超时${NC}"
-    docker-compose logs postgres
+    docker compose logs postgres
     exit 1
 fi
 echo ""
 
 # 4. 启动后端
 echo -e "${YELLOW}步骤 4/6: 启动后端服务...${NC}"
-docker-compose up -d backend
+docker compose up -d backend
 echo -e "${BLUE}等待后端启动...${NC}"
 sleep 15
 echo ""
@@ -83,21 +83,21 @@ echo ""
 echo -e "${YELLOW}步骤 5/6: 初始化数据库（Prisma）...${NC}"
 
 # 确保 Prisma Client 已生成
-docker-compose exec -T backend npx prisma generate || {
+docker compose exec -T backend npx prisma generate || {
     echo -e "${YELLOW}⚠️  Prisma generate 失败，正在重试...${NC}"
     sleep 5
-    docker-compose exec -T backend npx prisma generate
+    docker compose exec -T backend npx prisma generate
 }
 
 # 推送数据库 schema
 echo -e "${BLUE}推送数据库 Schema...${NC}"
-docker-compose exec -T backend npx prisma db push --accept-data-loss
+docker compose exec -T backend npx prisma db push --accept-data-loss
 
 if [ $? -eq 0 ]; then
     echo -e "${GREEN}✅ 数据库初始化成功${NC}"
 else
     echo -e "${YELLOW}⚠️  数据库推送失败，尝试使用 migrate...${NC}"
-    docker-compose exec -T backend npx prisma migrate deploy
+    docker compose exec -T backend npx prisma migrate deploy
 fi
 echo ""
 
@@ -106,7 +106,7 @@ echo ""
 read -p "是否填充测试数据？(y/n): " seed_choice
 if [ "$seed_choice" = "y" ] || [ "$seed_choice" = "Y" ]; then
     echo -e "${YELLOW}步骤 6/6: 填充测试数据...${NC}"
-    docker-compose exec -T backend npm run prisma:seed
+    docker compose exec -T backend npm run prisma:seed
 
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✅ 测试数据填充成功${NC}"
@@ -126,7 +126,7 @@ echo ""
 
 # 7. 启动前端
 echo -e "${YELLOW}启动前端服务...${NC}"
-docker-compose up -d frontend
+docker compose up -d frontend
 echo ""
 
 # 8. 显示状态
@@ -136,7 +136,7 @@ echo -e "${GREEN}🎉 系统启动完成！${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 
-docker-compose ps
+docker compose ps
 
 echo ""
 echo -e "${BLUE}访问地址：${NC}"
@@ -153,14 +153,14 @@ if curl -s http://localhost:12251/health > /dev/null; then
     curl -s http://localhost:12251/health | python3 -m json.tool 2>/dev/null || curl -s http://localhost:12251/health
 else
     echo -e "${RED}❌ 后端API无响应，查看日志：${NC}"
-    echo "  docker-compose logs backend"
+    echo "  docker compose logs backend"
 fi
 
 echo ""
 echo -e "${BLUE}========================================${NC}"
 echo -e "${BLUE}常用命令：${NC}"
-echo "  查看日志: docker-compose logs -f [service]"
-echo "  重启服务: docker-compose restart [service]"
-echo "  停止服务: docker-compose down"
+echo "  查看日志: docker compose logs -f [service]"
+echo "  重启服务: docker compose restart [service]"
+echo "  停止服务: docker compose down"
 echo "  管理工具: ./start.sh"
 echo -e "${BLUE}========================================${NC}"

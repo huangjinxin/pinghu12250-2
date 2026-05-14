@@ -41,8 +41,8 @@ check_docker() {
         exit 1
     fi
 
-    if ! command -v docker-compose &> /dev/null; then
-        print_error "Docker Compose未安装，请先安装Docker Compose"
+    if ! docker compose version &> /dev/null; then
+        print_error "Docker Compose不可用，请先安装Docker Compose"
         exit 1
     fi
 
@@ -103,7 +103,7 @@ check_env_files() {
 show_status() {
     echo ""
     print_info "======== 服务状态 ========"
-    docker-compose ps
+    docker compose ps
     echo ""
 
     print_info "======== 容器健康状态 ========"
@@ -126,19 +126,19 @@ show_logs() {
     case $log_choice in
         1)
             print_info "显示所有服务日志（最后50行）..."
-            docker-compose logs --tail=50 -f
+            docker compose logs --tail=50 -f
             ;;
         2)
             print_info "显示数据库日志（最后50行）..."
-            docker-compose logs --tail=50 -f postgres
+            docker compose logs --tail=50 -f postgres
             ;;
         3)
             print_info "显示后端日志（最后50行）..."
-            docker-compose logs --tail=50 -f backend
+            docker compose logs --tail=50 -f backend
             ;;
         4)
             print_info "显示前端日志（最后50行）..."
-            docker-compose logs --tail=50 -f frontend
+            docker compose logs --tail=50 -f frontend
             ;;
         5)
             return
@@ -157,11 +157,11 @@ diagnose() {
     echo ""
     print_info "1. Docker版本信息"
     docker --version
-    docker-compose --version
+    docker compose --version
 
     echo ""
     print_info "2. 容器状态"
-    docker-compose ps
+    docker compose ps
 
     echo ""
     print_info "3. 检查数据库容器健康状态"
@@ -171,7 +171,7 @@ diagnose() {
         print_error "数据库容器不健康"
         echo ""
         print_info "数据库日志（最后30行）："
-        docker-compose logs --tail=30 postgres
+        docker compose logs --tail=30 postgres
     else
         print_warning "数据库容器未运行"
     fi
@@ -210,7 +210,7 @@ start_services() {
 
     if [ "$mode" = "prod" ]; then
         print_info "启动生产环境..."
-        docker-compose -f docker-compose.prod.yml up -d
+        docker compose -f docker-compose.prod.yml up -d
 
         print_info "等待服务启动（最长等待60秒）..."
         sleep 10
@@ -230,16 +230,16 @@ start_services() {
 
         if [ $counter -ge 50 ]; then
             print_error "数据库启动超时，请查看日志"
-            docker-compose -f docker-compose.prod.yml logs --tail=50 postgres
+            docker compose -f docker-compose.prod.yml logs --tail=50 postgres
             exit 1
         fi
 
         print_info "执行数据库迁移..."
-        if docker-compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy; then
+        if docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy; then
             print_success "数据库迁移完成"
         else
             print_error "数据库迁移失败，请查看日志"
-            docker-compose -f docker-compose.prod.yml logs --tail=50 backend
+            docker compose -f docker-compose.prod.yml logs --tail=50 backend
             exit 1
         fi
 
@@ -250,11 +250,11 @@ start_services() {
         # 先清理可能存在的不健康容器
         if docker ps -a --filter "name=children-growth" | grep -q "unhealthy"; then
             print_warning "检测到不健康的容器，正在清理..."
-            docker-compose down
+            docker compose down
             sleep 2
         fi
 
-        docker-compose up -d
+        docker compose up -d
 
         print_info "等待服务启动（最长等待60秒）..."
         sleep 10
@@ -270,11 +270,11 @@ start_services() {
             # 检查容器是否存在但不健康
             if docker ps --filter "name=children-growth-db" --format "{{.Status}}" | grep -q "unhealthy"; then
                 print_error "数据库容器不健康，正在显示日志..."
-                docker-compose logs --tail=50 postgres
+                docker compose logs --tail=50 postgres
                 echo ""
                 print_info "建议操作："
                 echo "1. 运行 ./start.sh 选择'清理并重启'"
-                echo "2. 或手动执行: docker-compose down -v && docker-compose up -d"
+                echo "2. 或手动执行: docker compose down -v && docker compose up -d"
                 exit 1
             fi
 
@@ -288,7 +288,7 @@ start_services() {
             print_error "数据库启动超时"
             echo ""
             print_info "显示数据库日志（最后50行）："
-            docker-compose logs --tail=50 postgres
+            docker compose logs --tail=50 postgres
             echo ""
             print_info "可能的原因："
             echo "1. 端口12252已被占用"
@@ -302,20 +302,20 @@ start_services() {
         fi
 
         print_info "执行数据库迁移..."
-        if docker-compose exec -T backend npx prisma migrate deploy 2>&1; then
+        if docker compose exec -T backend npx prisma migrate deploy 2>&1; then
             print_success "数据库迁移完成"
         else
             print_warning "数据库迁移失败（可能是首次启动），尝试生成Prisma客户端..."
-            docker-compose exec -T backend npx prisma generate
+            docker compose exec -T backend npx prisma generate
             sleep 2
-            docker-compose exec -T backend npx prisma migrate deploy
+            docker compose exec -T backend npx prisma migrate deploy
         fi
 
         echo ""
         read -p "是否需要填充测试数据？(y/n): " seed
         if [ "$seed" = "y" ] || [ "$seed" = "Y" ]; then
             print_info "填充测试数据..."
-            if docker-compose exec -T backend npm run prisma:seed; then
+            if docker compose exec -T backend npm run prisma:seed; then
                 print_success "测试数据已填充"
                 echo ""
                 print_info "测试账号："
@@ -343,14 +343,14 @@ start_services() {
 # 停止服务
 stop_services() {
     print_info "停止服务..."
-    docker-compose down
+    docker compose down
     print_success "服务已停止"
 }
 
 # 重启服务
 restart_services() {
     print_info "重启服务..."
-    docker-compose restart
+    docker compose restart
     print_success "服务已重启"
     show_status
 }
@@ -362,7 +362,7 @@ clean_restart() {
 
     if [ "$confirm" = "yes" ]; then
         print_info "停止并删除容器、网络和数据卷..."
-        docker-compose down -v
+        docker compose down -v
 
         print_info "清理悬空的镜像和容器..."
         docker system prune -f
@@ -413,7 +413,7 @@ main() {
         show_status
         exit 0
     elif [ "$1" = "logs" ]; then
-        docker-compose logs -f
+        docker compose logs -f
         exit 0
     fi
 
